@@ -1,9 +1,9 @@
-import type { Play, Point } from '../types'
+import type { Play, Player, Point } from '../types'
 import { routePoints, routeToPath } from './geometry'
 
 /** Field units per second at 1x. The field is 100 units wide, so ~8s to cross it. */
 export const RUN_SPEED = 12
-/** A pass with no catcher to time against flies at this speed. */
+/** Pass flight speed, once the passer and catcher have both finished their routes. */
 const BALL_SPEED = 40
 /** Minimum flight time for a pass, so a throw to a player already waiting still arcs visibly. */
 const MIN_FLIGHT = 0.5
@@ -82,8 +82,8 @@ export interface Timeline {
 
 /**
  * Everyone runs their route at RUN_SPEED from t=0 and holds at the end. The ball
- * rides with the passer, leaves when the passer's route ends, and lands when the
- * catcher arrives (or after a fixed flight if nobody is starred). A handoff (solid
+ * rides with the passer and is thrown once both the passer and the catcher have
+ * finished their routes, so it never beats the receiver there. A handoff (solid
  * ball path) simply rides with the carrier.
  */
 export function buildTimeline(play: Play, sampler: PathSampler = domSampler): Timeline {
@@ -121,10 +121,15 @@ export function buildTimeline(play: Play, sampler: PathSampler = domSampler): Ti
       const flight = explicit
         ? sampler(routeToPath(origin, explicit), routePoints(origin, explicit))
         : polylineSampler('', [origin, target])
-      const t0 = arrival(passer.id)
-      const t1 = carrier
-        ? Math.max(t0 + MIN_FLIGHT, arrival(carrier.id))
-        : t0 + Math.max(MIN_FLIGHT, flight.length / BALL_SPEED)
+      // An unstarred ball path is caught by whoever finishes nearest where it lands.
+      const miss = (p: Player) => {
+        const end = posAt(p.id, Infinity)
+        return Math.hypot(end.x - target.x, end.y - target.y)
+      }
+      const catcher =
+        carrier ?? play.players.filter((p) => p.id !== passer.id).sort((a, b) => miss(a) - miss(b))[0] ?? null
+      const t0 = Math.max(arrival(passer.id), catcher ? arrival(catcher.id) : 0)
+      const t1 = t0 + Math.max(MIN_FLIGHT, flight.length / BALL_SPEED)
       duration = Math.max(duration, t1)
       ballAt = (t) => {
         if (t <= t0) return posAt(passer.id, t)
