@@ -1,0 +1,13 @@
+services:
+  playbook:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - '8787:8787'
+    volumes:
+      - playbook-data:/data
+    restart: unless-stopped
+
+volumes:
+  playbook-data:

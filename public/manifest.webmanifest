@@ -1,0 +1,10 @@
+{
+  "name": "PlayBook",
+  "short_name": "PlayBook",
+  "description": "Flag football play designer",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#14181c",
+  "theme_color": "#10151a",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

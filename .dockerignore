@@ -1,0 +1,11 @@
+node_modules
+dist
+test-results
+playwright-report
+plays
+docs
+.git
+.worktrees
+.superpowers
+.claude
+*.pdf

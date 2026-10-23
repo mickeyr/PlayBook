@@ -1,0 +1,74 @@
+name: deploy
+
+# Test → build image → push to the Gitea registry → recreate on the deploy host.
+# The compose stack itself is laid down by the private home-lab repo; this
+# workflow only swaps the image. This repo is public, so the host, its pinned
+# key and the stack path live in secrets set by home-lab's infra/tofu/stacks/gitea.
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: cpu
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint + unit tests
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/app" -w /app node:24-alpine \
+            sh -c "npm ci --no-audit --no-fund && npm run lint && npm test"
+
+  build:
+    needs: test
+    runs-on: cpu
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          IMG=git.mroberts.dev/mroberts/playbook
+          echo "$REGISTRY_TOKEN" | docker login git.mroberts.dev -u mroberts --password-stdin
+          docker build -f server/Dockerfile -t "$IMG:${{ github.sha }}" -t "$IMG:latest" .
+          docker push "$IMG:${{ github.sha }}"
+          docker push "$IMG:latest"
+
+  deploy:
+    needs: build
+    runs-on: deploy
+    timeout-minutes: 15
+    steps:
+      - name: Recreate playbook on the deploy host
+        env:
+          SSH_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.DEPLOY_TARGET }}
+          DEPLOY_DIR: ${{ secrets.DEPLOY_DIR }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/deploy_known_hosts
+          # Values ride stdin with the script, never ssh's argv, so they stay out of ps.
+          { printf 'DEPLOY_DIR=%q REGISTRY_TOKEN=%q\n' "$DEPLOY_DIR" "$REGISTRY_TOKEN"; cat <<'REMOTE'; } |
+          set -euo pipefail
+          if [ ! -d "$DEPLOY_DIR" ]; then
+            echo "stack dir missing — home-lab lays the stack down first; image is pushed, nothing to recreate yet"
+            exit 0
+          fi
+          cd "$DEPLOY_DIR"
+          echo "$REGISTRY_TOKEN" | docker login git.mroberts.dev -u mroberts --password-stdin
+          docker compose pull playbook
+          docker compose up -d
+          docker compose ps
+          REMOTE
+            ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/deploy_known_hosts \
+              "$TARGET" bash -s
+      - name: Remove deploy key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/deploy_known_hosts
