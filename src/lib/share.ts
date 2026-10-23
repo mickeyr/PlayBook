@@ -7,16 +7,21 @@ import { parsePlaybook } from './playbookIO'
 // A few KB of link can gzip-expand to gigabytes and freeze the tab of whoever
 // opens it. 2 MB is thousands of plays — far past any real playbook.
 const MAX_SHARE_JSON_BYTES = 2 * 1024 * 1024
+// Browsers inflate each input chunk in full regardless of backpressure, so the
+// input is fed in slices small enough (≤ ~1 MB inflated at deflate's max ratio)
+// that stopping the reader actually stops the work.
+const INPUT_SLICE_BYTES = 1024
 const TOO_LARGE = new Error('This share link is too large to be a real playbook, so it was not opened.')
 
 function pipeThrough(
   bytes: Uint8Array,
   stream: CompressionStream | DecompressionStream,
 ): ReadableStream<Uint8Array> {
+  let offset = 0
   const source = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(bytes)
-      controller.close()
+    pull(controller) {
+      if (offset >= bytes.length) return controller.close()
+      controller.enqueue(bytes.subarray(offset, (offset += INPUT_SLICE_BYTES)))
     },
   })
   return source.pipeThrough(stream as ReadableWritablePair<Uint8Array, Uint8Array>)
@@ -88,6 +93,7 @@ export async function encodeShare(pb: Playbook): Promise<string> {
 
 export async function decodeShare(encoded: string): Promise<Playbook> {
   let json: string
+  if (encoded.length > MAX_SHARE_JSON_BYTES) throw TOO_LARGE
   try {
     json = await inflateCapped(fromBase64Url(encoded))
   } catch (err) {
