@@ -38,15 +38,23 @@ describe('buildTimeline', () => {
     expect(tl.duration).toBeCloseTo(24 / RUN_SPEED)
   })
 
-  it('an implied throw leaves the QB immediately and lands when the starred catcher arrives', () => {
+  it('an implied throw waits in the QB hands until the starred catcher finishes their route', () => {
     const tl = buildTimeline(play({ carrierId: 'z' }), polylineSampler)
-    expect(tl.frameAt(0).ball).toEqual({ x: 50, y: 65 })
-    const landing = 24 / RUN_SPEED
-    expect(tl.duration).toBeCloseTo(landing)
-    expect(tl.frameAt(landing).ball).toEqual({ x: 10, y: 31 })
-    const mid = tl.frameAt(landing / 2).ball!
+    const release = 24 / RUN_SPEED
+    expect(tl.frameAt(release).ball).toEqual({ x: 50, y: 65 })
+    const mid = tl.frameAt(release + 0.1).ball!
     expect(mid.x).toBeGreaterThan(10)
     expect(mid.x).toBeLessThan(50)
+    expect(tl.duration).toBeGreaterThan(release)
+    expect(tl.frameAt(tl.duration).ball).toEqual({ x: 10, y: 31 })
+  })
+
+  it('an unstarred ball path waits for the player whose route ends nearest its landing spot', () => {
+    const p = play({ ball: { segments: [{ to: { x: 11, y: 32 }, curved: false }], style: 'dashed' } })
+    const tl = buildTimeline(p, polylineSampler)
+    const release = 24 / RUN_SPEED
+    expect(tl.frameAt(release).ball).toEqual({ x: 50, y: 65 })
+    expect(tl.frameAt(tl.duration).ball).toEqual({ x: 11, y: 32 })
   })
 
   it('the ball waits for a passer to finish their route before it flies', () => {
