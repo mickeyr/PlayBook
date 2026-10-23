@@ -4,15 +4,45 @@ import { parsePlaybook } from './playbookIO'
 // The playbook travels in the URL fragment as gzip-compressed base64url.
 // Fragments never reach a server, so there is no URL length limit to hit.
 
-async function pipeThrough(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+// A few KB of link can gzip-expand to gigabytes and freeze the tab of whoever
+// opens it. 2 MB is thousands of plays — far past any real playbook.
+const MAX_SHARE_JSON_BYTES = 2 * 1024 * 1024
+const TOO_LARGE = new Error('This share link is too large to be a real playbook, so it was not opened.')
+
+function pipeThrough(
+  bytes: Uint8Array,
+  stream: CompressionStream | DecompressionStream,
+): ReadableStream<Uint8Array> {
   const source = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(bytes)
       controller.close()
     },
   })
-  const out = new Response(source.pipeThrough(stream as ReadableWritablePair<Uint8Array, Uint8Array>))
-  return new Uint8Array(await out.arrayBuffer())
+  return source.pipeThrough(stream as ReadableWritablePair<Uint8Array, Uint8Array>)
+}
+
+async function inflateCapped(bytes: Uint8Array): Promise<string> {
+  const reader = pipeThrough(bytes, new DecompressionStream('gzip')).getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > MAX_SHARE_JSON_BYTES) {
+      await reader.cancel()
+      throw TOO_LARGE
+    }
+    chunks.push(value)
+  }
+  const json = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    json.set(chunk, offset)
+    offset += chunk.length
+  }
+  return new TextDecoder().decode(json)
 }
 
 const toBase64Url = (bytes: Uint8Array): string =>
@@ -52,17 +82,17 @@ function compactIds(pb: Playbook): Playbook {
 
 export async function encodeShare(pb: Playbook): Promise<string> {
   const json = new TextEncoder().encode(JSON.stringify(compactIds(pb)))
-  const compressed = await pipeThrough(json, new CompressionStream('gzip'))
+  const compressed = new Uint8Array(await new Response(pipeThrough(json, new CompressionStream('gzip'))).arrayBuffer())
   return toBase64Url(compressed)
 }
 
 export async function decodeShare(encoded: string): Promise<Playbook> {
   let json: string
   try {
-    const compressed = fromBase64Url(encoded)
-    json = new TextDecoder().decode(await pipeThrough(compressed, new DecompressionStream('gzip')))
-  } catch {
-    throw new Error('This share link is damaged or incomplete — ask for a fresh one.')
+    json = await inflateCapped(fromBase64Url(encoded))
+  } catch (err) {
+    if (err === TOO_LARGE) throw err
+    throw new Error('This share link is damaged or incomplete — ask for a fresh one.', { cause: err })
   }
   return parsePlaybook(json)
 }
