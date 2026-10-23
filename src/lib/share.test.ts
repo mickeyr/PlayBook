@@ -71,6 +71,22 @@ describe('share codec', () => {
     await expect(decodeShare('not-a-real-payload')).rejects.toThrow(/share link/i)
   })
 
+  it('refuses a link that inflates far past any real playbook', async () => {
+    const zipped = await new Response(
+      new Response(' '.repeat(3 * 1024 * 1024)).body!.pipeThrough(new CompressionStream('gzip')),
+    ).arrayBuffer()
+    const bomb = btoa(String.fromCharCode(...new Uint8Array(zipped)))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replace(/=+$/, '')
+    await expect(decodeShare(bomb)).rejects.toThrow(/too large/i)
+  })
+
+  it('still opens a very large real playbook', async () => {
+    const pb = { ...makePlaybook(), plays: Array.from({ length: 300 }, (_, i) => makePlay(`p${i}`, `Play ${i}`)) }
+    expect((await decodeShare(await encodeShare(pb))).plays).toHaveLength(300)
+  })
+
   it('rejects a payload that inflates to an invalid playbook', async () => {
     const pb = makePlaybook()
     pb.plays[0].players.pop()
