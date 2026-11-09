@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import type { Library, NamedPlaybook, Play, Player, Playbook, Point, Route, TeamSize } from './types'
+import type { DefenseName, Library, NamedPlaybook, Play, Player, Playbook, Point, Route, TeamSize } from './types'
 import { FIELD } from './lib/field'
 import { FORMATIONS, findFormation, playersFromFormation } from './lib/formations'
 import { applyPreset } from './lib/presets'
+import { snapPos } from './lib/geometry'
 
 /** Sentinel used as `selectedPlayerId` while the ball path is being edited. */
 export const BALL = '__ball__'
@@ -93,6 +94,9 @@ type State = {
   setPasser(playerId: string | null): void
   toggleProgression(playerId: string): void
   setPlayKind(kind: 'run' | 'pass' | null): void
+  setDefense(name: DefenseName | null): void
+  /** Sets (or clears, with null) the player's snap spot; the route moves with it so its shape is kept. */
+  setMotion(playerId: string, to: Point | null): void
   addBallWaypoint(p: Point): void
   moveBallWaypoint(index: number, p: Point): void
   moveBallWaypointLive(index: number, p: Point): void
@@ -353,7 +357,7 @@ export const useStore = create<State>()(
               return {
                 ...play,
                 players: play.players.map((p) =>
-                  positions[p.label] ? { ...p, pos: { ...positions[p.label] }, route: null } : p,
+                  positions[p.label] ? { ...p, pos: { ...positions[p.label] }, route: null, motion: null } : p,
                 ),
               }
             })
@@ -378,7 +382,7 @@ export const useStore = create<State>()(
 
         setPresetRoute: (playerId, presetName) => {
           mutate((plays) =>
-            withPlayer(plays, playerId, (p) => ({ ...p, route: applyPreset(presetName, p.pos) })),
+            withPlayer(plays, playerId, (p) => ({ ...p, route: applyPreset(presetName, snapPos(p)) })),
           )
         },
 
@@ -456,6 +460,31 @@ export const useStore = create<State>()(
         setPlayKind: (kind) => {
           const currentPlayId = get().currentPlayId
           mutate((plays) => plays.map((play) => (play.id === currentPlayId ? { ...play, kind } : play)))
+        },
+
+        setDefense: (name) => {
+          const currentPlayId = get().currentPlayId
+          mutate((plays) => plays.map((play) => (play.id === currentPlayId ? { ...play, defense: name } : play)))
+        },
+
+        setMotion: (playerId, to) => {
+          mutate((plays) =>
+            withPlayer(plays, playerId, (p) => {
+              // a tap a hair off the player's line still means motion along it
+              const motion = to && {
+                x: clamp(to.x, 0, FIELD.W),
+                y: Math.abs(to.y - p.pos.y) < 4 ? p.pos.y : clamp(to.y, 0, FIELD.H),
+              }
+              const from = snapPos(p)
+              const next = motion ?? p.pos
+              const shift = (pt: Point) => ({
+                x: clamp(pt.x + next.x - from.x, 0, FIELD.W),
+                y: clamp(pt.y + next.y - from.y, 0, FIELD.H),
+              })
+              const route = p.route && { ...p.route, segments: p.route.segments.map((seg) => ({ ...seg, to: shift(seg.to) })) }
+              return { ...p, motion, route }
+            }),
+          )
         },
 
         toggleProgression: (playerId) => {

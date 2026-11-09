@@ -8,6 +8,8 @@ export function RouteControls({
   passerId,
   progression,
   selectedWaypoint,
+  placingMotion,
+  onPlaceMotion,
   onDeleteWaypoint,
   onDone,
 }: {
@@ -16,6 +18,8 @@ export function RouteControls({
   passerId: string | null
   progression: string[]
   selectedWaypoint: number | null
+  placingMotion: boolean
+  onPlaceMotion: () => void
   onDeleteWaypoint: () => void
   onDone: () => void
 }) {
@@ -26,6 +30,7 @@ export function RouteControls({
   const setCarrier = useStore((s) => s.setCarrier)
   const setPasser = useStore((s) => s.setPasser)
   const toggleProgression = useStore((s) => s.toggleProgression)
+  const setMotion = useStore((s) => s.setMotion)
   const readIndex = progression.indexOf(player.id)
   const isCarrier = carrierId === player.id
   const isPasser = passerId === player.id
@@ -94,6 +99,17 @@ export function RouteControls({
         >
           {readIndex >= 0 ? `Read #${readIndex + 1} — remove` : 'Add to reads'}
         </button>
+      </div>
+
+      <div className="route-toggle-row">
+        <button
+          className={placingMotion ? 'active' : undefined}
+          onClick={onPlaceMotion}
+          title="Pre-snap motion: tap the field where this player should be at the snap"
+        >
+          {placingMotion ? 'Tap field for snap spot…' : player.motion ? '〰 Move motion' : '〰 Add motion'}
+        </button>
+        {player.motion && <button onClick={() => setMotion(player.id, null)}>Clear motion</button>}
       </div>
 
       <button className="danger" onClick={() => clearRoute(player.id)} disabled={!player.route}>

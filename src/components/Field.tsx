@@ -3,7 +3,8 @@ import type { Play, Player, Point } from '../types'
 import type { Frame } from '../lib/animate'
 import { FIELD } from '../lib/field'
 import { PLAYER_COLORS, playerColor } from '../lib/formations'
-import { playBounds, routeToPath } from '../lib/geometry'
+import { motionPath, playBounds, routeToPath, snapPos } from '../lib/geometry'
+import { defenders } from '../lib/defense'
 
 function FieldBackground() {
   const lines: number[] = []
@@ -20,9 +21,46 @@ function FieldBackground() {
   )
 }
 
+/** Zone defense: shaded zones under grey defender triangles pointing at the line. */
+function Defense({ play }: { play: Play }) {
+  if (!play.defense) return null
+  const ds = defenders(play.defense)
+  return (
+    <g data-defense={play.defense} style={{ pointerEvents: 'none' }}>
+      {ds.map((d, i) => (
+        <ellipse key={i} cx={d.pos.x} cy={d.pos.y} rx={d.rx} ry={7} fill="#6b7280" opacity={0.14} />
+      ))}
+      {ds.map((d, i) => (
+        <polygon
+          key={i}
+          data-defender
+          points={`${d.pos.x - 3},${d.pos.y - 2.6} ${d.pos.x + 3},${d.pos.y - 2.6} ${d.pos.x},${d.pos.y + 2.6}`}
+          fill="#6b7280"
+          stroke="#111"
+          strokeWidth={0.3}
+        />
+      ))}
+    </g>
+  )
+}
+
+function MotionPath({ player, k = 1 }: { player: Player; k?: number }) {
+  if (!player.motion) return null
+  return (
+    <path
+      data-motion
+      d={motionPath(player.pos, player.motion)}
+      fill="none"
+      stroke={playerColor(player.label)}
+      strokeWidth={0.8 * k}
+      strokeLinejoin="round"
+    />
+  )
+}
+
 function RoutePath({ player, highlighted, k = 1 }: { player: Player; highlighted?: boolean; k?: number }) {
   if (!player.route || player.route.segments.length === 0) return null
-  const d = routeToPath(player.pos, player.route)
+  const d = routeToPath(snapPos(player), player.route)
   return (
     <path
       data-route
@@ -46,7 +84,7 @@ function BallPath({ play, k = 1 }: { play: Play; k?: number }) {
     const target =
       carrier.route && carrier.route.segments.length > 0
         ? carrier.route.segments[carrier.route.segments.length - 1].to
-        : carrier.pos
+        : snapPos(carrier)
     return <BallPath k={k} play={{ ...play, ball: { segments: [{ to: target, curved: false }], style: 'dashed' } }} />
   }
   if (play.ball.style === 'solid') {
@@ -65,7 +103,7 @@ function BallPath({ play, k = 1 }: { play: Play; k?: number }) {
   const origin: Point = passer
     ? passer.route && passer.route.segments.length > 0
       ? passer.route.segments[passer.route.segments.length - 1].to
-      : passer.pos
+      : snapPos(passer)
     : { x: FIELD.W / 2, y: FIELD.LOS_Y }
   const d = routeToPath(origin, play.ball)
   const end = play.ball.segments[play.ball.segments.length - 1].to
@@ -181,6 +219,8 @@ export function FieldSvg({
         ))}
       </defs>
       <FieldBackground />
+      <Defense play={play} />
+      {play.players.map((player) => <MotionPath key={player.id} player={player} k={k} />)}
       {play.players.map((player) => (
         <RoutePath key={player.id} player={player} highlighted={player.id === selectedPlayerId} k={k} />
       ))}
@@ -202,7 +242,7 @@ export function FieldSvg({
           const at =
             reader.route && reader.route.segments.length > 0
               ? reader.route.segments[reader.route.segments.length - 1].to
-              : reader.pos
+              : snapPos(reader)
           const bx = Math.min(FIELD.W - 3 * k, at.x + 4.5)
           const by = Math.max(3 * k, at.y - 4.5)
           return (

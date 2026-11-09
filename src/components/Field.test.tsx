@@ -93,3 +93,30 @@ describe('fit viewBox', () => {
     expect(br).toBeCloseTo(nr * 1.5)
   })
 })
+
+describe('FieldSvg defense and motion', () => {
+  it.each(['4-1', '3-2', '1-3-1', '2-3'] as const)('draws five zone defenders and their zones for %s', (d) => {
+    const { container } = render(<FieldSvg play={{ ...play(), defense: d }} />)
+    const tris = container.querySelectorAll('[data-defense] polygon[data-defender]')
+    expect(tris).toHaveLength(5)
+    expect(container.querySelectorAll('[data-defense] ellipse')).toHaveLength(5)
+  })
+
+  it('draws no defense by default', () => {
+    const { container } = render(<FieldSvg play={play()} />)
+    expect(container.querySelector('[data-defense]')).toBeNull()
+  })
+
+  it('draws a zigzag motion line and starts the route at the snap spot', () => {
+    const p = play()
+    const z = p.players[4]
+    z.motion = { x: 40, y: z.pos.y }
+    z.route = { segments: [{ to: { x: 40, y: 20 }, curved: false }], style: 'solid' }
+    const { container } = render(<FieldSvg play={p} />)
+    const motion = container.querySelector('path[data-motion]')!.getAttribute('d')!
+    expect(motion.startsWith(`M ${z.pos.x} ${z.pos.y}`)).toBe(true)
+    expect(motion.endsWith('L 40 55')).toBe(true)
+    expect(motion.split('L').length).toBeGreaterThan(4)
+    expect(container.querySelector('path[data-route]')!.getAttribute('d')).toBe('M 40 55 L 40 20')
+  })
+})
