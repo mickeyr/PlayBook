@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { routeToPath, routePoints } from './geometry'
+import { motionPath, routeToPath, routePoints } from './geometry'
 import type { Route } from '../types'
 
 const straight = (pts: [number, number][]): Route => ({
@@ -54,5 +54,12 @@ describe('routePoints', () => {
   it('returns origin plus waypoints in order', () => {
     const pts = routePoints({ x: 1, y: 2 }, straight([[3, 4], [5, 6]]))
     expect(pts).toEqual([{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }])
+  })
+})
+
+describe('motionPath', () => {
+  it('stays small for an absurd motion spot from an untrusted share link', () => {
+    const d = motionPath({ x: 0, y: 0 }, { x: 1e9, y: 0 })
+    expect(d.split('L').length).toBeLessThanOrEqual(61)
   })
 })

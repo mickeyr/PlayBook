@@ -12,7 +12,8 @@ export function motionPath(from: Point, to: Point): string {
   const dx = to.x - from.x
   const dy = to.y - from.y
   const len = Math.hypot(dx, dy)
-  const n = Math.max(2, Math.round(len / 2.5))
+  // capped: a share link can carry any coordinates, and the longest on-field motion needs ~55
+  const n = Math.min(60, Math.max(2, Math.round(len / 2.5)))
   const nx = len ? -dy / len : 0
   const ny = len ? dx / len : 0
   const parts = [`M ${pt(from)}`]
