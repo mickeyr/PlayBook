@@ -1,10 +1,12 @@
 import type { Play, Player, Point } from '../types'
-import { routePoints, routeToPath } from './geometry'
+import { routePoints, routeToPath, snapPos } from './geometry'
 
 /** Field units per second at 1x. The field is 100 units wide, so ~8s to cross it. */
 export const RUN_SPEED = 12
 /** Pass flight speed, once the passer and catcher have both finished their routes. */
 const BALL_SPEED = 40
+/** Pre-snap motion is a jog, not a sprint. */
+const MOTION_SPEED = RUN_SPEED * 0.6
 /** Minimum flight time for a pass, so a throw to a player already waiting still arcs visibly. */
 const MIN_FLIGHT = 0.5
 
@@ -81,26 +83,32 @@ export interface Timeline {
 }
 
 /**
- * Everyone runs their route at RUN_SPEED from t=0 and holds at the end. The ball
+ * Motion players jog to their snap spots first; the ball is snapped once the
+ * last of them arrives. Then everyone runs their route at RUN_SPEED and holds at the end. The ball
  * rides with the passer and is thrown once both the passer and the catcher have
  * finished their routes, so it never beats the receiver there. A handoff (solid
  * ball path) simply rides with the carrier.
  */
 export function buildTimeline(play: Play, sampler: PathSampler = domSampler): Timeline {
   const runs = new Map<string, MeasuredPath>()
+  const motions = new Map<string, MeasuredPath>()
   for (const p of play.players) {
+    if (p.motion) motions.set(p.id, polylineSampler('', [p.pos, p.motion]))
     if (p.route && p.route.segments.length > 0) {
-      runs.set(p.id, sampler(routeToPath(p.pos, p.route), routePoints(p.pos, p.route)))
+      const from = snapPos(p)
+      runs.set(p.id, sampler(routeToPath(from, p.route), routePoints(from, p.route)))
     }
   }
+  const snap = Math.max(0, ...[...motions.values()].map((m) => m.length / MOTION_SPEED))
   const posAt = (id: string, t: number): Point => {
     const player = play.players.find((p) => p.id === id)!
+    if (t < snap) return motions.get(id)?.at(t * MOTION_SPEED) ?? player.pos
     const run = runs.get(id)
-    return run ? run.at(t * RUN_SPEED) : player.pos
+    return run ? run.at((t - snap) * RUN_SPEED) : snapPos(player)
   }
-  const arrival = (id: string) => (runs.get(id)?.length ?? 0) / RUN_SPEED
+  const arrival = (id: string) => snap + (runs.get(id)?.length ?? 0) / RUN_SPEED
 
-  let duration = Math.max(0, ...play.players.map((p) => arrival(p.id)))
+  let duration = Math.max(snap, ...play.players.map((p) => arrival(p.id)))
   const carrier = play.players.find((p) => p.id === play.carrierId) ?? null
   const passer = play.players.find((p) => p.id === play.passerId) ?? play.players.find((p) => p.label === 'QB') ?? null
 

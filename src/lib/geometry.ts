@@ -1,5 +1,28 @@
-import type { Play, Point, Route } from '../types'
+import type { Play, Player, Point, Route } from '../types'
 import { FIELD } from './field'
+import { defenders } from './defense'
+
+/** Where the player is at the snap — the end of their motion, else where they line up. Routes start here. */
+export function snapPos(p: Player): Point {
+  return p.motion ?? p.pos
+}
+
+/** Zigzag from `from` to `to` — the playbook mark for pre-snap motion. */
+export function motionPath(from: Point, to: Point): string {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const len = Math.hypot(dx, dy)
+  const n = Math.max(2, Math.round(len / 2.5))
+  const nx = len ? -dy / len : 0
+  const ny = len ? dx / len : 0
+  const parts = [`M ${pt(from)}`]
+  for (let i = 1; i < n; i++) {
+    const side = i % 2 ? 1.4 : -1.4
+    parts.push(`L ${pt({ x: from.x + (dx * i) / n + nx * side, y: from.y + (dy * i) / n + ny * side })}`)
+  }
+  parts.push(`L ${pt(to)}`)
+  return parts.join(' ')
+}
 
 export function routePoints(origin: Point, route: Route): Point[] {
   return [origin, ...route.segments.map((s) => s.to)]
@@ -37,9 +60,11 @@ export function playBounds(play: Play, pad = 7): { x: number; y: number; w: numb
   const points: Point[] = []
   for (const p of play.players) {
     points.push(p.pos)
+    if (p.motion) points.push(p.motion)
     for (const seg of p.route?.segments ?? []) points.push(seg.to)
   }
   for (const seg of play.ball?.segments ?? []) points.push(seg.to)
+  if (play.defense) for (const d of defenders(play.defense)) points.push(d.pos)
   const minX = Math.max(0, Math.min(...points.map((p) => p.x)) - pad)
   const maxX = Math.min(FIELD.W, Math.max(...points.map((p) => p.x)) + pad)
   const minY = Math.max(0, Math.min(...points.map((p) => p.y)) - pad)

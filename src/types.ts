@@ -18,6 +18,8 @@ export interface Player {
   label: string
   pos: Point
   route: Route | null
+  /** Pre-snap motion: where the player is at the snap. The route starts here. */
+  motion?: Point | null
 }
 
 export interface Play {
@@ -35,8 +37,12 @@ export interface Play {
   progression: string[]
   /** Play call type shown as a wristband badge; null = undeclared. */
   kind: 'run' | 'pass' | null
+  /** Zone defense shown against the play; absent = no defense drawn. */
+  defense?: DefenseName | null
   createdAt: string
 }
+
+export type DefenseName = '4-1' | '3-2' | '1-3-1' | '2-3'
 
 export interface SavedFormation {
   name: string

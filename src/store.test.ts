@@ -456,3 +456,60 @@ describe('multiple playbooks', () => {
     expect(books()[0].formations.map((f) => f.name)).toEqual(['Book One Set'])
   })
 })
+
+describe('defense and motion', () => {
+  const current = () => book().plays[0]
+
+  it('setDefense shows a zone on the current play and undoes', () => {
+    s().addPlay()
+    s().setDefense('1-3-1')
+    expect(current().defense).toBe('1-3-1')
+    s().setDefense(null)
+    expect(current().defense).toBeNull()
+    s().undo()
+    expect(current().defense).toBe('1-3-1')
+  })
+
+  it('setMotion carries the route along so its shape is kept, and clearing brings it back', () => {
+    s().addPlay()
+    const z = current().players.find((p) => p.label === 'Z')!
+    s().setPresetRoute(z.id, 'Go')
+    const goFrom = (pt: { x: number; y: number }) => ({ x: pt.x, y: pt.y - 35 })
+    s().setMotion(z.id, { x: z.pos.x + 20, y: z.pos.y })
+    let moved = current().players.find((p) => p.id === z.id)!
+    expect(moved.pos).toEqual(z.pos)
+    expect(moved.motion).toEqual({ x: z.pos.x + 20, y: z.pos.y })
+    expect(moved.route!.segments[0].to).toEqual(goFrom(moved.motion!))
+    s().setMotion(z.id, null)
+    moved = current().players.find((p) => p.id === z.id)!
+    expect(moved.motion).toBeNull()
+    expect(moved.route!.segments[0].to).toEqual(goFrom(z.pos))
+  })
+
+  it('a preset route starts from the snap spot, not the alignment', () => {
+    s().addPlay()
+    const z = current().players.find((p) => p.label === 'Z')!
+    s().setMotion(z.id, { x: 40, y: z.pos.y })
+    s().setPresetRoute(z.id, 'Go')
+    expect(current().players.find((p) => p.id === z.id)!.route!.segments[0].to).toEqual({ x: 40, y: z.pos.y - 35 })
+  })
+
+  it('applying a formation clears motion with the routes', () => {
+    s().addPlay()
+    const z = current().players.find((p) => p.label === 'Z')!
+    s().setMotion(z.id, { x: 40, y: z.pos.y })
+    s().applyFormation('Trips Right')
+    expect(current().players.find((p) => p.id === z.id)!.motion).toBeNull()
+  })
+})
+
+describe('motion snapping', () => {
+  it('a tap just off the player line keeps the motion level', () => {
+    s().addPlay()
+    const z = book().plays[0].players.find((p) => p.label === 'Z')!
+    s().setMotion(z.id, { x: 40, y: z.pos.y + 1.5 })
+    expect(book().plays[0].players.find((p) => p.id === z.id)!.motion).toEqual({ x: 40, y: z.pos.y })
+    s().setMotion(z.id, { x: 40, y: z.pos.y + 8 })
+    expect(book().plays[0].players.find((p) => p.id === z.id)!.motion).toEqual({ x: 40, y: z.pos.y + 8 })
+  })
+})

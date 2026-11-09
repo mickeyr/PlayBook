@@ -1,3 +1,4 @@
+import { isDefense } from './defense'
 import type { NamedPlaybook, TeamSize, Playbook, Play, Player, Route, SavedFormation, Segment } from '../types'
 
 /** Validates a route-shaped value (player route or ball path); `owner` names it in errors. */
@@ -144,11 +145,21 @@ function validatePlaybook(data: unknown): Playbook {
         route = parseRoute(pl.route, `Player "${playerLabel}"`)
       }
 
+      let motion: { x: number; y: number } | null = null
+      if (pl.motion !== null && pl.motion !== undefined) {
+        const m = pl.motion as Record<string, unknown>
+        if (typeof m.x !== 'number' || typeof m.y !== 'number') {
+          throw new Error(`Player "${playerLabel}" has a motion spot without numeric x/y`)
+        }
+        motion = { x: m.x, y: m.y }
+      }
+
       return {
         id: pl.id as string,
         label: playerLabel,
         pos: { x: pos.x as number, y: pos.y as number },
         route,
+        ...(motion && { motion }),
       }
     })
 
@@ -164,6 +175,9 @@ function validatePlaybook(data: unknown): Playbook {
     }
     if (p.kind !== undefined && p.kind !== null && p.kind !== 'run' && p.kind !== 'pass') {
       throw new Error(`Play "${playName}" kind must be 'run' or 'pass'`)
+    }
+    if (p.defense !== undefined && p.defense !== null && !isDefense(p.defense)) {
+      throw new Error(`Play "${playName}" has an unknown defense ${JSON.stringify(p.defense)}`)
     }
     if (
       p.progression !== undefined &&
@@ -183,6 +197,7 @@ function validatePlaybook(data: unknown): Playbook {
       passerId: (p.passerId as string | undefined) ?? null,
       progression: (p.progression as string[] | undefined) ?? [],
       kind: (p.kind as 'run' | 'pass' | undefined) ?? null,
+      ...(isDefense(p.defense) && { defense: p.defense }),
       createdAt: p.createdAt as string,
     }
   })

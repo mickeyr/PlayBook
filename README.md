@@ -25,6 +25,10 @@ same browser/device — nothing is sent to a server.
 - Double-click a play's name in the sidebar to rename it.
 - The formation dropdown in the toolbar swaps the starting alignment; Undo/Redo
   step through the edit history.
+- The defense dropdown draws a zone defense (4-1, 3-2, 1-3-1, 2-3) against the play.
+- **Add motion** (route panel) then tap the field marks pre-snap motion: a zigzag
+  to the player's snap spot. The route starts there, and playback runs the motion
+  before the snap.
 
 ## Printing
 

@@ -80,3 +80,28 @@ describe('buildTimeline', () => {
     expect(tl.frameAt(5).ball).toEqual({ x: 50, y: 65 })
   })
 })
+
+describe('pre-snap motion', () => {
+  it('the motion player jogs to the snap spot before anyone runs, then routes start from there', () => {
+    const p = play()
+    // Z motions 12 units inside, then runs a 24-unit Go from the snap spot
+    p.players[2] = { ...player('z', 'Z', 10, 55, [{ x: 22, y: 31 }]), motion: { x: 22, y: 55 } }
+    const tl = buildTimeline(p, polylineSampler)
+    const snap = 12 / (RUN_SPEED * 0.6)
+    expect(tl.frameAt(snap / 2).positions.z).toEqual({ x: 16, y: 55 })
+    expect(tl.frameAt(snap / 2).positions.x).toEqual({ x: 90, y: 55 }) // everyone else is set
+    expect(tl.frameAt(snap).positions.z).toEqual({ x: 22, y: 55 })
+    expect(tl.frameAt(snap + 1).positions.z).toEqual({ x: 22, y: 55 - RUN_SPEED })
+    expect(tl.frameAt(snap + 1).positions.x).toEqual({ x: 90, y: 55 - RUN_SPEED })
+    expect(tl.duration).toBeCloseTo(snap + 24 / RUN_SPEED)
+  })
+
+  it('the throw still waits for the catcher, counting the motion', () => {
+    const p = play({ carrierId: 'z' })
+    p.players[2] = { ...player('z', 'Z', 10, 55, [{ x: 22, y: 31 }]), motion: { x: 22, y: 55 } }
+    const tl = buildTimeline(p, polylineSampler)
+    const release = 12 / (RUN_SPEED * 0.6) + 24 / RUN_SPEED
+    expect(tl.frameAt(release).ball).toEqual({ x: 50, y: 65 })
+    expect(tl.frameAt(tl.duration).ball).toEqual({ x: 22, y: 31 })
+  })
+})

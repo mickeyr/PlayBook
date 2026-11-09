@@ -7,7 +7,8 @@ import { FIELD } from '../lib/field'
 import { FORMATIONS } from '../lib/formations'
 import { useAnimation } from '../useAnimation'
 import { PlaybackControls } from './PlaybackControls'
-import type { Point } from '../types'
+import { DEFENSES } from '../lib/defense'
+import type { DefenseName, Point } from '../types'
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
@@ -81,6 +82,8 @@ export function Editor({ onPrint, onMenu }: { onPrint: () => void; onMenu?: () =
   const applyFormation = useStore((s) => s.applyFormation)
   const saveFormation = useStore((s) => s.saveFormation)
   const setPlayKind = useStore((s) => s.setPlayKind)
+  const setDefense = useStore((s) => s.setDefense)
+  const setMotion = useStore((s) => s.setMotion)
   const deleteFormation = useStore((s) => s.deleteFormation)
   const undo = useStore((s) => s.undo)
   const redo = useStore((s) => s.redo)
@@ -90,6 +93,8 @@ export function Editor({ onPrint, onMenu }: { onPrint: () => void; onMenu?: () =
   const [waypointSelection, setWaypointSelection] = useState<{ playerId: string; index: number } | null>(
     null,
   )
+  /** Player whose snap spot the next field tap sets. */
+  const [motionFor, setMotionFor] = useState<string | null>(null)
   const dragRef = useRef<DragState | null>(null)
   const justDraggedRef = useRef(false)
 
@@ -114,6 +119,7 @@ export function Editor({ onPrint, onMenu }: { onPrint: () => void; onMenu?: () =
       }
 
       if (e.key === 'Escape') {
+        setMotionFor(null)
         selectPlayer(null)
         setWaypointSelection(null)
         return
@@ -224,7 +230,10 @@ export function Editor({ onPrint, onMenu }: { onPrint: () => void; onMenu?: () =
     const svg = target.closest('svg')
     if (!svg) return
     const p = eventToField(svg, e)
-    if (ballSelected) addBallWaypoint(p)
+    if (motionFor === selectedPlayerId) {
+      setMotion(selectedPlayerId, p)
+      setMotionFor(null)
+    } else if (ballSelected) addBallWaypoint(p)
     else addWaypoint(selectedPlayerId, p)
   }
 
@@ -248,6 +257,7 @@ export function Editor({ onPrint, onMenu }: { onPrint: () => void; onMenu?: () =
     setWaypointSelection(null)
   }
   const done = () => {
+    setMotionFor(null)
     selectPlayer(null)
     setWaypointSelection(null)
   }
@@ -290,6 +300,19 @@ export function Editor({ onPrint, onMenu }: { onPrint: () => void; onMenu?: () =
         <button onClick={handleSaveFormation} disabled={!currentPlay}>
           Save formation
         </button>
+        <select
+          aria-label="Defense"
+          value={currentPlay?.defense ?? ''}
+          onChange={(e) => setDefense((e.target.value || null) as DefenseName | null)}
+          disabled={!currentPlay}
+        >
+          <option value="">No defense</option>
+          {DEFENSES.map((d) => (
+            <option key={d} value={d}>
+              {d} zone
+            </option>
+          ))}
+        </select>
         {currentPlay && (
           <span className="kind-toggle">
             {(['run', 'pass'] as const).map((k) => (
@@ -380,6 +403,8 @@ export function Editor({ onPrint, onMenu }: { onPrint: () => void; onMenu?: () =
               passerId={currentPlay?.passerId ?? null}
               progression={currentPlay?.progression ?? []}
               selectedWaypoint={selectedWaypoint}
+              placingMotion={motionFor === selectedPlayer.id}
+              onPlaceMotion={() => setMotionFor(motionFor === selectedPlayer.id ? null : selectedPlayer.id)}
               onDeleteWaypoint={deleteSelectedWaypoint}
               onDone={done}
             />

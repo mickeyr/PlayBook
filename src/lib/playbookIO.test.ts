@@ -21,6 +21,21 @@ const valid: Playbook = {
 }
 
 describe('playbook IO', () => {
+  it('round-trips defense and motion', () => {
+    const pb: Playbook = structuredClone(valid)
+    pb.plays[0].defense = '2-3'
+    pb.plays[0].players[4].motion = { x: 40, y: 90 }
+    expect(parsePlaybook(serializePlaybook(pb))).toEqual(pb)
+  })
+  it('rejects an unknown defense', () => {
+    const pb = { ...valid, plays: [{ ...valid.plays[0], defense: 'toString' }] }
+    expect(() => parsePlaybook(JSON.stringify(pb))).toThrow(/unknown defense "toString"/)
+  })
+  it('rejects a motion spot without coordinates', () => {
+    const pb: Playbook = structuredClone(valid)
+    ;(pb.plays[0].players[4] as unknown as { motion: unknown }).motion = { x: 'a' }
+    expect(() => parsePlaybook(JSON.stringify(pb))).toThrow(/motion spot/)
+  })
   it('round-trips', () => {
     expect(parsePlaybook(serializePlaybook(valid))).toEqual(valid)
   })
