@@ -4,6 +4,10 @@ A browser-based editor for drawing flag football plays: place players on a
 field, draw routes (presets or hand-drawn waypoints), organize plays into a
 playbook, and print them.
 
+Try it live at **[playbook.mroberts.dev](https://playbook.mroberts.dev/)** — playbooks are saved locally in your browser unless you create a share link.
+
+![Flag Football Play Designer editor showing routes, pre-snap motion, and zone defense](docs/media/editor.png)
+
 ## Install and run
 
 ```bash
@@ -17,7 +21,8 @@ same browser/device — nothing is sent to a server.
 
 ## Using the editor
 
-- **New Play** (sidebar) creates a play from the default formation.
+- **New 5v5** / **New 7v7** (sidebar) create separate 5-on-5 or 7-on-7 playbooks;
+  **New Play** adds a play from the default formation.
 - Click a player to select it, then use the route preset buttons (Go, Slant,
   Out, In, Post, Corner, Hitch, Flat, Wheel, Drag) to give it a route, or
   click open field to add hand-drawn waypoints. Drag players or waypoints to
@@ -29,12 +34,20 @@ same browser/device — nothing is sent to a server.
 - **Add motion** (route panel) then tap the field marks pre-snap motion: a zigzag
   to the player's snap spot. The route starts there, and playback runs the motion
   before the snap.
+- **Play / Pause / Replay** and the speed toggle (`0.5x` / `1x` / `2x`) animate
+  pre-snap motion, player routes, and the ball path.
+
+![Play animation showing pre-snap motion, routes, and pass throw](docs/media/playback.gif)
 
 ## Printing
 
-Click **Print** to open the print view, choose which plays to include and how
-many per page (1/4/6), then use your browser's own print dialog (Ctrl/Cmd+P)
-and choose "Save as PDF" to export a PDF of the selected plays.
+Click **Print** to open the print view, choose which plays to include and pick a
+layout — **1 / 4 / 6 per page**, **Wristband cards** (8 plays per card), or
+**Wristband large** (4 plays per card) — then use your browser's own print
+dialog (Ctrl/Cmd+P) and choose "Save as PDF" to export a PDF of the selected
+plays.
+
+![Print view with wristband card layout](docs/media/print-wristband.png)
 
 ## Export / import
 
